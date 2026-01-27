@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  REPRESENTATIVE
+}
+
+enum SubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REQUEST_CHANGES
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String?
+  role      Role     @default(REPRESENTATIVE)
+  region    String?  // Only for representatives
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  formsCreated Form[]
+  submissions  Submission[]
+  comments     Comment[]
+}
+
+model Form {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  schema      Json     // Stores the form fields structure (including tables/grids)
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdById String
+
+  submissions Submission[]
+}
+
+model Submission {
+  id            String           @id @default(cuid())
+  data          Json             // Stores the answers
+  status        SubmissionStatus @default(PENDING)
+  submittedAt   DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  form          Form   @relation(fields: [formId], references: [id])
+  formId        String
+
+  submittedBy   User   @relation(fields: [submittedById], references: [id])
+  submittedById String
+
+  comments      Comment[]
+  responses     FormResponse[] // Flattened responses for BI
+}
+
+model Comment {
+  id           String   @id @default(cuid())
+  message      String
+  createdAt    DateTime @default(now())
+
+  submission   Submission @relation(fields: [submissionId], references: [id])
+  submissionId String
+
+  author       User     @relation(fields: [authorId], references: [id])
+  authorId     String
+}
+
+// Relational storage for approved responses - optimized for BI/aggregations
+model FormResponse {
+  id            String   @id @default(cuid())
+  
+  // References
+  submissionId  String
+  submission    Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  
+  formId        String
+  userId        String
+  region        String?  // Denormalized for faster queries
+  
+  // Field information
+  fieldId       String   // The question ID from form schema
+  fieldLabel    String   // Question text (denormalized)
+  fieldType     String   // text, number, date, select, grid
+  
+  // Values (store in appropriate column based on type)
+  textValue     String?
+  numericValue  Float?
+  dateValue     DateTime?
+  
+  // For grid/table data
+  rowIndex      Int?     // Which row in the grid
+  columnId      String?  // Which column in the grid
+  columnLabel   String?  // Column name (denormalized)
+  
+  // Metadata
+  submittedAt   DateTime
+  approvedAt    DateTime @default(now())
+  
+  // Indexes for fast aggregations
+  @@index([formId])
+  @@index([userId])
+  @@index([fieldId])
+  @@index([region])
+  @@index([submittedAt])
+  @@index([formId, fieldId]) // Composite for form-specific queries
+  @@index([formId, userId])  // User responses per form
+}
