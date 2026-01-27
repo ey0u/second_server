@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Bulma from 'bulma';
+import NextPage from 'next-pageshift';
 import "./globals.css";
 import { Providers } from "@/components/providers/SessionProvider";
 
@@ -17,6 +19,15 @@ export const metadata: Metadata = {
   title: "Regional Data System",
   description: "Regional data collection and approval system",
 };
+
+// Theme management
+let theme: string = 'default';
+
+function setTheme(theme) {
+  process.env.NEXT_PUBLIC_THEME = theme;
+}
+
+setTheme(theme);
 
 export default function RootLayout({
   children,
