@@ -115,11 +115,32 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+theme: 'light',
+
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
+  if (theme === 'dark') {
+    * {
+      @apply bg-[111111] text-[444444];
+      @apply border-border outline-ring/50;
+    }
+  } else if (theme === 'light') {
+    * {
+      @apply bg-[50%] text-[50%];
+      @apply border-border outline-ring/50;
+    }
   }
-  body {
-    @apply bg-background text-foreground;
+}
+
+@layer base {
+  if (theme === 'flip') {
+    * {
+      @apply bg-[111111] text-[444444];
+      @apply border-border outline-ring/50;
+    }
+  } else {
+    * {
+      @apply bg-[50%] text-[50%];
+      @apply border-border outline-ring/50;
+    }
   }
 }

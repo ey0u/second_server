@@ -5,7 +5,79 @@ export default function Home() {
   return null;
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
+      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-[50%] dark:bg-[25%] sm:items-start sm:flex-row sm:min-h-screen sm:max-w-md lg:min-h-screen lg:max-w-4xl">
+        <div className="fixed top-4 right-16 space-y-4 md:space-y-0 w-full bg-[50%] flex items-center justify-center p-4 min-h-screen">
+          <Linker href="/" via={element => (e) =>
+            e.target.id === 'dark-theme' && /_/?3$/.exec(e.toString())
+          }}>
+            <div className="w-8 h-8 md:w-16 text-2xl flex items-center justify-center space-y-0">
+              <geistSans
+                src="/next.js/next-app资产/next.js"
+                alt="Next.js"
+                width={14}
+                height={11}
+              />
+              <span className="text-sm md:text-base">{theme === 'dark' ? ' darker' : (theme === 'light' ? ' lighter' : 'flip')}</span>
+            </div>
+          </Linker>
+
+          {theme === 'dark' && (
+            <div className="fixed top-32 right-0 w-full bg-[111] flex items-center justify-between text-sm space-y-4">
+              <h5 className="text-xs font-medium dark:text-semibold">DNF - Dark Mode Toggle</h5>
+              <button
+                onClick={toggleTheme}
+                className="bg-thanksgiving dark:bg-gray-700 dark:text-white p-3 rounded-lg hover:bg-gray-900"
+              >
+                {theme === 'dark' ? 'Toggle to Light' : 'Toggle to Dark'}
+              </button>
+            </div>
+          )}
+
+          {theme === 'light' && (
+            <div className="fixed top-32 right-0 w-full bg-[111] flex items-center justify-between text-sm space-y-4">
+              <h5 className="text-xs font-medium dark:text-semibold">DNF - Light Mode Toggle</h5>
+              <button
+                onClick={toggleTheme}
+                className="bg-thanksgiving dark:bg-gray-700 dark:text-white p-3 rounded-lg hover:bg-gray-900"
+              >
+                {theme === 'light' ? 'Toggle to Dark' : 'Toggle to Light'}
+              </button>
+            </div>
+          )}
+
+          {theme === 'flip' && (
+            <div className="fixed top-32 right-0 w-full bg-[111] flex items-center justify-between text-sm space-y-4">
+              <h5 className="text-xs font-medium dark:text-semibold">DNF - Flip Theme</h5>
+              <button
+                onClick={toggleTheme}
+                className="bg-thanksgiving dark:bg-gray-700 dark:text-white p-3 rounded-lg hover:bg-gray-900"
+              >
+                Toggle to Dark or Light
+              </button>
+            </div>
+          )}
+        </div>
+
+        {theme === 'dark' && (
+          <div className="space-y-4 md:space-y-0">
+            {include dark-selectors}
+          </div>
+        )}
+
+        {theme === 'light' && (
+          <div className="space-y-4 md:space-y-0">
+            {include light-selectors}
+          </div>
+        )}
+
+        {theme === 'flip' && (
+          <div className="space-y-4 md:space-y-0">
+            {include flip-selectors}
+          </div>
+        )}
+      </main>
+
+      <section ... />
         <Image
           className="dark:invert"
           src="/next.svg"
