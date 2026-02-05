@@ -72,6 +72,40 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
                 </div>
             )}
 
+            {/* Pending Review Notice */}
+            {existingSubmission?.status === "PENDING" && (
+                <div className="max-w-4xl mx-auto mb-8 bg-blue-50 border border-blue-200 rounded-lg p-4">
+                    <div className="flex items-center gap-2">
+                        <div className="h-8 w-8 bg-blue-500 rounded-full flex items-center justify-center">
+                            <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 className="font-semibold text-blue-800">Under Review</h3>
+                            <p className="text-sm text-blue-700">This submission is currently under review by an admin. You can edit it only if changes are requested.</p>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Rejected Notice */}
+            {existingSubmission?.status === "REJECTED" && (
+                <div className="max-w-4xl mx-auto mb-8 bg-red-50 border border-red-200 rounded-lg p-4">
+                    <div className="flex items-center gap-2">
+                        <div className="h-8 w-8 bg-red-500 rounded-full flex items-center justify-center">
+                            <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 className="font-semibold text-red-800">Submission Rejected</h3>
+                            <p className="text-sm text-red-700">Your submission was rejected. You may edit and resubmit it.</p>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <FormRenderer
                 formId={form.id}
                 title={form.title}
@@ -79,7 +113,7 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
                 schema={schema}
                 initialData={initialData}
                 submissionId={existingSubmission?.id}
-                readOnly={isApproved}
+                readOnly={existingSubmission ? !["REQUEST_CHANGES", "REJECTED"].includes(existingSubmission.status) : false}
             />
         </div>
     );

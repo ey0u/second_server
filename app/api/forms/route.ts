@@ -35,6 +35,7 @@ export async function POST(req: Request) {
 }
 
 export async function GET(req: Request) {
+    console.log("hello world ")
     const session = await getServerSession(authOptions);
 
     if (!session) {

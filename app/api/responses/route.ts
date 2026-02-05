@@ -9,8 +9,36 @@ export async function GET(req: Request) {
         return new NextResponse("Unauthorized", { status: 401 });
     }
 
+    const { searchParams } = new URL(req.url);
+    const formId = searchParams.get("formId");
+
+    const where: any = {};
+
+    if (formId) {
+        where.formId = formId;
+    }
+
     const responses = await prisma.formResponse.findMany({
+        where,
         orderBy: { approvedAt: 'desc' },
+        include: {
+            submission: {
+                include: {
+                    form: {
+                        select: {
+                            title: true,
+                            description: true,
+                        }
+                    },
+                    submittedBy: {
+                        select: {
+                            name: true,
+                            email: true,
+                        }
+                    }
+                }
+            }
+        }
     });
 
     return NextResponse.json(responses);

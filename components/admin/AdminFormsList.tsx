@@ -10,6 +10,7 @@ import { toast } from "@/hooks/use-toast";
 interface Form {
     id: string;
     title: string;
+    createdAt: string;
     description: string;
     isPublished: boolean;
     _count?: { submissions: number };
@@ -26,6 +27,7 @@ export default function AdminFormsList() {
                 throw new Error("Failed to fetch");
             })
             .then((data) => {
+                console.log(data);
                 setForms(data);
                 setLoading(false);
             })
@@ -60,10 +62,17 @@ export default function AdminFormsList() {
             ) : (
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                     {forms.map((form) => (
-                        <Card key={form.id} className="hover:shadow-md transition-shadow">
-                            <CardHeader className="pb-2">
+                        <Card key={form.id} className="hover:shadow-lg transition-all border-none duration-300 hover:-translate-y-1 hover:z-10 relative">
+                            <CardHeader className="pb-1">
                                 <CardTitle className="text-lg">{form.title}</CardTitle>
                                 <CardDescription className="line-clamp-2">{form.description}</CardDescription>
+                                <CardDescription className="line-clamp-2"> 
+                                    {new Date(form.createdAt).toLocaleDateString('en-US', {
+                                        year: 'numeric',
+                                        month: 'short',
+                                        day: 'numeric'
+                                    })}
+                                </CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <div className="text-sm text-gray-500 mb-4">
@@ -73,7 +82,7 @@ export default function AdminFormsList() {
                                 </div>
                                 <div className="flex justify-end gap-2">
                                     <Link href={`/admin/forms/${form.id}/submissions`}>
-                                        <Button variant="secondary" size="sm">View Submissions</Button>
+                                        <Button variant="secondary" size="sm" className="cursor-pointer">View Submissions</Button>
                                     </Link>
                                 </div>
                             </CardContent>

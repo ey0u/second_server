@@ -142,6 +142,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         // Scenario 2: Representative Updating Data (Resubmission)
         if (session.user.id === submission.submittedById) {
             if (data) {
+                // Ensure the User is ALLOWED to edit (must be REQUEST_CHANGES or REJECTED)
+                if (!["REQUEST_CHANGES", "REJECTED"].includes(submission.status)) {
+                    return new NextResponse("Forbidden: Submission is under review", { status: 403 });
+                }
+
                 // Representative is updating the form content
                 await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
                     await tx.submission.update({

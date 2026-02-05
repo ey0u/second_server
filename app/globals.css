@@ -115,7 +115,7 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
-theme: 'light',
+/* theme: 'light',
 
 @layer base {
   if (theme === 'dark') {
@@ -143,4 +143,4 @@ theme: 'light',
       @apply border-border outline-ring/50;
     }
   }
-}
+} */
