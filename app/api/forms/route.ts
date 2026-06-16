@@ -45,6 +45,13 @@ export async function GET(req: Request) {
     // Admins see all forms, Reps see assigned (for now all)
     const forms = await prisma.form.findMany({
         orderBy: { createdAt: "desc" },
+        include: {
+            _count: {
+                select: {
+                    submissions: true
+                }
+            }
+        }
     });
 
     return NextResponse.json(forms);

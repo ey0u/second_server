@@ -11,13 +11,27 @@ import { DataTable } from "@/components/ui/data-table";
 
 export default function UserManagementPage() {
     const [users, setUsers] = useState<any[]>([]);
+    const [regions, setRegions] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [open, setOpen] = useState(false);
     const [formData, setFormData] = useState({ name: "", email: "", password: "", role: "REPRESENTATIVE", region: "" });
 
     useEffect(() => {
         fetchUsers();
+        fetchRegions();
     }, []);
+
+    async function fetchRegions() {
+        try {
+            const res = await fetch("/api/regions");
+            if (res.ok) {
+                const data = await res.json();
+                setRegions(data);
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    }
 
     async function fetchUsers() {
         setLoading(true);
@@ -114,7 +128,22 @@ export default function UserManagementPage() {
                             {formData.role === 'REPRESENTATIVE' && (
                                 <div className="space-y-2">
                                     <Label>Region</Label>
-                                    <Input value={formData.region} onChange={e => setFormData({ ...formData, region: e.target.value })} placeholder="e.g. Region 2" />
+                                    <Select value={formData.region} onValueChange={v => setFormData({ ...formData, region: v })}>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select a region" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {regions.length === 0 ? (
+                                                <SelectItem value="" disabled>No regions available</SelectItem>
+                                            ) : (
+                                                regions.map((region) => (
+                                                    <SelectItem key={region.id} value={region.name}>
+                                                        {region.name}
+                                                    </SelectItem>
+                                                ))
+                                            )}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                             )}
                         </div>

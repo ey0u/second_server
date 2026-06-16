@@ -1,0 +1,214 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/* =========================
+   ORGANIZATION STRUCTURE
+========================= */
+
+/*model OrganizationUnit {
+  id        String   @id @default(uuid())
+  name      String
+  type      OrgUnitType
+  parentId  String?
+  parent    OrganizationUnit? @relation("OrgTree", fields: [parentId], references: [id])
+  children  OrganizationUnit[] @relation("OrgTree")
+
+  submissions Submission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum OrgUnitType {
+  HQ
+  BRANCH
+} */
+
+/* =========================
+   FORM STRUCTURE
+========================= */
+
+model FormTemplate {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+
+  sections    Section[]
+  periods     PeriodAssignment[]
+
+  submissions Submission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/* SECTION (your "PeriodAssignment style grouping idea fits here too) */
+
+model Section {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+
+  order       Int
+
+  parentId    String?
+  parent      Section?  @relation("SectionTree", fields: [parentId], references: [id])
+  children    Section[] @relation("SectionTree")
+
+  formTemplateId String
+  formTemplate   FormTemplate @relation(fields: [formTemplateId], references: [id])
+
+  fields      FieldDefinition[]
+
+  /* optional computed logic support */
+  isCalculated Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/* =========================
+   PERIOD ASSIGNMENT
+   (your circled concept idea)
+========================= */
+
+model PeriodAssignment {
+  id             String @id @default(uuid())
+  name           String
+  startDate      DateTime
+  endDate        DateTime
+
+  formTemplateId String
+  formTemplate   FormTemplate @relation(fields: [formTemplateId], references: [id])
+
+  submissions Submission[]
+
+  createdAt DateTime @default(now())
+}
+
+/* =========================
+   FIELD DEFINITIONS
+========================= */
+
+model FieldDefinition {
+  id          String @id @default(uuid())
+
+  label       String
+  key         String
+  type        FieldType
+
+  isRequired  Boolean @default(false)
+
+  sectionId   String
+  section     Section @relation(fields: [sectionId], references: [id])
+
+  order       Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  values SubmissionValue[]
+}
+
+enum FieldType {
+  NUMBER
+  DECIMAL
+  PERCENTAGE
+  TEXT
+  BOOLEAN
+}
+
+/* =========================
+   SUBMISSION (MAIN DATA)
+  ========================= */
+
+model Submission {
+  id String @id @default(uuid())
+
+  formTemplateId String
+  formTemplate   FormTemplate @relation(fields: [formTemplateId], references: [id])
+
+  orgUnitId String
+  orgUnit   OrganizationUnit @relation(fields: [orgUnitId], references: [id])
+
+  periodAssignmentId String
+  periodAssignment   PeriodAssignment @relation(fields: [periodAssignmentId], references: [id])
+
+  status SubmissionStatus @default(DRAFT)
+
+  values SubmissionValue[]
+  approvals Approval[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+
+model SubmissionValue {
+  id String @id @default(uuid())
+
+  submissionId String
+  submission   Submission @relation(fields: [submissionId], references: [id])
+
+  fieldId String
+  field   FieldDefinition @relation(fields: [fieldId], references: [id])
+
+  valueText     String?
+  valueNumeric  Decimal?
+  valueBoolean   Boolean?
+
+  createdAt DateTime @default(now())
+
+  @@index([submissionId])
+  @@index([fieldId])
+}
+
+/* =======================
+   APPROVAL SYSTEM
+   Branch → HQ workflow
+========================= */
+ 
+model Approval {
+  id String @id @default(uuid())
+
+  submissionId String
+  submission   Submission @relation(fields: [submissionId], references: [id])
+
+  level ApprovalLevel
+  status ApprovalStatus @default(PENDING)
+
+  comments String?
+
+  approvedById String?
+
+  approvedBy User? @relation(fields: [approvedById], references:[id])
+  approvedAt DateTime?
+
+  createdAt DateTime @default(now())
+}
+
+enum ApprovalLevel {
+  BRANCH
+  REGIONAL
+  HQ
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}

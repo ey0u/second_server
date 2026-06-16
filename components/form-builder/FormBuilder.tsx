@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FormField, FieldType, FormOption, GridColumn } from "@/types/form";
@@ -26,40 +26,99 @@ import {
     LayoutGrid,
     Table2,
     MoveUp,
-    MoveDown
+    MoveDown,
+    AlertCircle,
+    Lock
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
-import { toast } from "@/hooks/use-toast";
+import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
-export function FormBuilder() {
+interface FormBuilderProps {
+    params?: Promise<{ id: string }>;
+}
+
+export function FormBuilder({ params }: FormBuilderProps = {}) {
     const router = useRouter();
+    const [formId, setFormId] = useState<string | null>(null);
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
-    const [fields, setFields] = useState<FormField[]>([
-        {
-            id: crypto.randomUUID(),
-            type: "text",
-            label: "What is your name?",
-            required: true,
-        },
-        {
-            id: crypto.randomUUID(),
-            type: "select",
-            label: "Select your department",
-            required: true,
-            options: [
-                { label: "Sales", value: "sales" },
-                { label: "Marketing", value: "marketing" },
-                { label: "Engineering", value: "engineering" }
-            ]
-        }
-    ]);
+    const [fields, setFields] = useState<FormField[]>([]);
     const [loading, setLoading] = useState(false);
     const [activeFieldId, setActiveFieldId] = useState<string | null>(null);
     const [previewMode, setPreviewMode] = useState(false);
+    const [submissionCount, setSubmissionCount] = useState(0);
+    const [isLoadingForm, setIsLoadingForm] = useState(false);
+
+    useEffect(() => {
+        async function loadForm() {
+            if (!params) {
+                // New form mode - set default fields
+                setFields([
+                    {
+                        id: crypto.randomUUID(),
+                        type: "text",
+                        label: "What is your name?",
+                        required: true,
+                    },
+                    {
+                        id: crypto.randomUUID(),
+                        type: "select",
+                        label: "Select your department",
+                        required: true,
+                        options: [
+                            { label: "Sales", value: "sales" },
+                            { label: "Marketing", value: "marketing" },
+                            { label: "Engineering", value: "engineering" }
+                        ]
+                    }
+                ]);
+                return;
+            }
+
+            // Edit mode - load existing form
+            setIsLoadingForm(true);
+            try {
+                const resolvedParams = await params;
+                const id = resolvedParams.id;
+                setFormId(id);
+
+                const response = await fetch(`/api/forms/${id}`);
+                if (!response.ok) {
+                    throw new Error('Failed to load form');
+                }
+
+                const formData = await response.json();
+                setTitle(formData.title || "");
+                setDescription(formData.description || "");
+                setFields(formData.schema as FormField[] || []);
+                setSubmissionCount(formData._count?.submissions || 0);
+            } catch (error) {
+                console.error('Error loading form:', error);
+                toast.error("Failed to load form", {
+                    description: "Could not load the form data. Please try again."
+                });
+            } finally {
+                setIsLoadingForm(false);
+            }
+        }
+
+        loadForm();
+    }, [params]);
+
+
+    // Show loading state while form loads or fields initialize
+    if (isLoadingForm || (fields.length === 0 && params)) {
+        return <div className="flex items-center justify-center min-h-[400px]">
+            <div className="text-center space-y-4">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
+                <p className="text-sm text-gray-500">{formId ? 'Loading form...' : 'Loading form builder...'}</p>
+            </div>
+        </div>;
+    }
 
     const addField = () => {
         const newField: FormField = {
@@ -85,8 +144,7 @@ export function FormBuilder() {
             newFields.splice(index + 1, 0, duplicated);
             setFields(newFields);
             setActiveFieldId(duplicated.id);
-            toast({
-                title: "Field duplicated",
+            toast.error("Field duplicated", {
                 description: "The field has been copied successfully."
             });
         }
@@ -94,10 +152,8 @@ export function FormBuilder() {
 
     const removeField = (id: string) => {
         setFields(fields.filter((f) => f.id !== id));
-        toast({
-            title: "Field removed",
+        toast.error("Field removed", {
             description: "The field has been deleted.",
-            variant: "destructive"
         });
     };
 
@@ -153,46 +209,61 @@ export function FormBuilder() {
 
     async function saveForm() {
         if (!title) {
-            toast({
-                title: "Title required",
+            toast.error("Title is required", {
                 description: "Please enter a title for your form.",
-                variant: "destructive"
             });
             return;
         }
 
         if (fields.length === 0) {
-            toast({
-                title: "No questions",
+            toast.error("No questions", {
                 description: "Please add at least one question to your form.",
-                variant: "destructive"
+            });
+            return;
+        }
+
+        // Check if form is locked due to submissions
+        if (formId && submissionCount > 0) {
+            toast.error("Form is locked", {
+                description: `This form has ${submissionCount} submission${submissionCount > 1 ? 's' : ''} and cannot be edited.`,
             });
             return;
         }
 
         setLoading(true);
         try {
-            const res = await fetch("/api/forms", {
-                method: "POST",
+            const url = formId ? `/api/forms/${formId}` : "/api/forms";
+            const method = formId ? "PUT" : "POST";
+
+            const res = await fetch(url, {
+                method,
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ title, description, fields }),
             });
 
-            if (!res.ok) throw new Error("Failed to save");
+            if (!res.ok) {
+                const errorData = await res.json().catch(() => ({}));
+                if (res.status === 403 && errorData.submissionCount) {
+                    toast.error("Cannot edit form", {
+                        description: `This form has ${errorData.submissionCount} submission${errorData.submissionCount > 1 ? 's' : ''} and cannot be edited anymore.`,
+                    });
+                    setSubmissionCount(errorData.submissionCount);
+                    return;
+                }
+                throw new Error("Failed to save");
+            }
 
-            toast({
-                title: "Form saved!",
-                description: "Your form has been saved successfully.",
-                variant: "default"
+            toast.success(formId ? "Form updated!" : "Form saved!", {
+                description: formId
+                    ? "Your form changes have been saved successfully."
+                    : "Your form has been saved successfully.",
             });
             router.push("/admin");
             router.refresh();
         } catch (error) {
             console.error(error);
-            toast({
-                title: "Error",
+            toast.error("Error", {
                 description: "Failed to save form. Please try again.",
-                variant: "destructive"
             });
         } finally {
             setLoading(false);
@@ -204,8 +275,17 @@ export function FormBuilder() {
             {/* Header */}
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-8">
                 <div>
-                    <h1 className="text-3xl font-bold text-gray-900">Form Builder</h1>
-                    <p className="text-gray-600 mt-1">Create and customize data collection forms</p>
+                    <h1 className="text-3xl font-bold text-gray-900">
+                        {formId ? 'Edit Form' : 'Form Builder'}
+                        {submissionCount > 0 && <Badge variant="destructive" className="ml-3">Read-Only</Badge>}
+                    </h1>
+                    <p className="text-gray-600 mt-1">
+                        {formId
+                            ? submissionCount > 0
+                                ? `Viewing form (${submissionCount} submission${submissionCount > 1 ? 's' : ''} received)`
+                                : 'Edit your data collection form'
+                            : 'Create and customize data collection forms'}
+                    </p>
                 </div>
                 <div className="flex gap-3">
                     <Button
@@ -226,6 +306,19 @@ export function FormBuilder() {
                 </div>
             </div>
 
+            {/* Warning Banner for Forms with Submissions */}
+            {formId && submissionCount > 0 && (
+                <Alert variant="destructive" className="border-red-300 bg-red-50">
+                    <Lock className="h-5 w-5 text-red-600" />
+                    <AlertTitle className="text-red-900 font-semibold">Form Locked - Read-Only Mode</AlertTitle>
+                    <AlertDescription className="text-red-800">
+                        This form has received <strong>{submissionCount}</strong> submission{submissionCount > 1 ? 's' : ''} and cannot be edited anymore.
+                        Changes to the form structure could invalidate existing submission data.
+                        {submissionCount === 1 && " If you need to make changes, please create a new form."}
+                    </AlertDescription>
+                </Alert>
+            )}
+
             {/* Main Content */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Form Settings Sidebar */}
@@ -245,6 +338,7 @@ export function FormBuilder() {
                                     onChange={(e) => setTitle(e.target.value)}
                                     placeholder="e.g. Regional Data Collection Q1"
                                     className="h-11"
+                                    disabled={submissionCount > 0}
                                 />
                                 <p className="text-xs text-gray-500">Give your form a descriptive title</p>
                             </div>
@@ -256,6 +350,7 @@ export function FormBuilder() {
                                     onChange={(e) => setDescription(e.target.value)}
                                     placeholder="Brief description of the form's purpose..."
                                     className="min-h-[100px]"
+                                    disabled={submissionCount > 0}
                                 />
                             </div>
 
@@ -305,6 +400,7 @@ export function FormBuilder() {
                                         key={item.type}
                                         variant="outline"
                                         className="h-auto py-3 flex flex-col items-center justify-center gap-2 hover:scale-[1.02] transition-transform"
+                                        disabled={submissionCount > 0}
                                         onClick={() => {
                                             const newField: FormField = {
                                                 id: crypto.randomUUID(),
@@ -396,7 +492,7 @@ export function FormBuilder() {
                                                             <tbody>
                                                                 {Array.from({ length: field.rows || 3 }).map((_, rowIndex) => (
                                                                     <tr key={rowIndex} className="border-b hover:bg-gray-50">
-                                                                        {field.columns.map((col) => (
+                                                                        {field.columns?.map((col) => (
                                                                             <td key={col.id} className="border p-3">
                                                                                 <Input
                                                                                     placeholder={`Enter ${col.type}`}
@@ -756,6 +852,7 @@ export function FormBuilder() {
                 </div>
             </div>
 
+
             {/* Sticky Action Bar */}
             <div className="sticky bottom-6 bg-white/95 backdrop-blur-lg border border-gray-200 rounded-2xl shadow-xl p-4 flex justify-between items-center">
                 <div>
@@ -778,7 +875,7 @@ export function FormBuilder() {
                     </div>
                     <Button
                         onClick={saveForm}
-                        disabled={loading || fields.length === 0 || !title}
+                        disabled={loading || fields.length === 0}
                         className="gap-2 px-8 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800"
                     >
                         {loading ? (

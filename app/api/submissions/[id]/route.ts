@@ -16,13 +16,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     try {
         const body = await req.json();
         const { status, message, data } = body;
-        // 'data' presence implies an update from the Rep. 
-        // 'status' implies an update from Admin (or Rep resetting to PENDING).
 
         const submission = await prisma.submission.findUnique({
             where: { id },
             include: {
-                form: true,
+                formTemplate: true,
                 submittedBy: true
             }
         });
@@ -30,100 +28,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
         // Scenario 1: Admin updating Status
         if (session.user.role === "ADMIN") {
-            await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+            await prisma.$transaction(async (tx) => {
                 if (status) {
-                    // Update submission status
                     await tx.submission.update({
                         where: { id },
                         data: { status },
                     });
-
-                    // If APPROVED, flatten responses to FormResponse table for BI
-                    if (status === "APPROVED") {
-                        // Delete any existing flattened responses (in case of re-approval)
-                        await tx.formResponse.deleteMany({
-                            where: { submissionId: id }
-                        });
-
-                        // Flatten the JSON data into relational records
-                        const formSchema = submission.form.schema as any[];
-                        const submissionData = submission.data as Record<string, any>;
-
-                        const responses: any[] = [];
-
-                        for (const field of formSchema) {
-                            const fieldValue = submissionData[field.id];
-
-                            if (fieldValue === undefined || fieldValue === null) continue;
-
-                            // Handle grid/table data
-                            if (field.type === "grid" && Array.isArray(fieldValue)) {
-                                fieldValue.forEach((row: Record<string, any>, rowIndex: number) => {
-                                    if (!field.columns) return;
-
-                                    field.columns.forEach((column: any) => {
-                                        const cellValue = row[column.id];
-                                        if (cellValue === undefined || cellValue === null) return;
-
-                                        responses.push({
-                                            submissionId: id,
-                                            formId: submission.formId,
-                                            userId: submission.submittedById,
-                                            region: submission.submittedBy.region,
-                                            fieldId: field.id,
-                                            fieldLabel: field.label,
-                                            fieldType: "grid",
-                                            rowIndex,
-                                            columnId: column.id,
-                                            columnLabel: column.label,
-                                            textValue: column.type === "text" ? String(cellValue) : null,
-                                            numericValue: column.type === "number" ? parseFloat(cellValue) : null,
-                                            dateValue: column.type === "date" ? new Date(cellValue) : null,
-                                            submittedAt: submission.submittedAt,
-                                        });
-                                    });
-                                });
-                            } else {
-                                // Simple field types
-                                const response: any = {
-                                    submissionId: id,
-                                    formId: submission.formId,
-                                    userId: submission.submittedById,
-                                    region: submission.submittedBy.region,
-                                    fieldId: field.id,
-                                    fieldLabel: field.label,
-                                    fieldType: field.type,
-                                    submittedAt: submission.submittedAt,
-                                };
-
-                                // Store value in appropriate column
-                                switch (field.type) {
-                                    case "number":
-                                        response.numericValue = parseFloat(fieldValue);
-                                        break;
-                                    case "date":
-                                        response.dateValue = new Date(fieldValue);
-                                        break;
-                                    default: // text, select
-                                        response.textValue = String(fieldValue);
-                                }
-
-                                responses.push(response);
-                            }
-                        }
-
-                        // Batch insert all flattened responses
-                        if (responses.length > 0) {
-                            await tx.formResponse.createMany({
-                                data: responses,
-                            });
-                        }
-                    } else if (status === "REQUEST_CHANGES") {
-                        // If requesting changes, delete flattened responses
-                        await tx.formResponse.deleteMany({
-                            where: { submissionId: id }
-                        });
-                    }
                 }
 
                 if (message) {
@@ -142,26 +52,64 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         // Scenario 2: Representative Updating Data (Resubmission)
         if (session.user.id === submission.submittedById) {
             if (data) {
-                // Ensure the User is ALLOWED to edit (must be REQUEST_CHANGES or REJECTED)
-                if (!["REQUEST_CHANGES", "REJECTED"].includes(submission.status)) {
-                    return new NextResponse("Forbidden: Submission is under review", { status: 403 });
+                // Ensure the User is ALLOWED to edit (must be REJECTED)
+                if (submission.status !== "REJECTED") {
+                    return new NextResponse("Forbidden: Submission is under review or approved", { status: 403 });
                 }
 
-                // Representative is updating the form content
-                await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+                // Fetch field definitions for this template to know their types
+                const fields = await prisma.fieldDefinition.findMany({
+                    where: {
+                        section: {
+                            formTemplateId: submission.formTemplateId,
+                        },
+                    },
+                });
+
+                // Map values to EAV format based on types
+                const valuesToCreate = Object.entries(data).map(([fieldId, val]) => {
+                    const field = fields.find((f) => f.id === fieldId);
+                    const type = field?.type;
+
+                    let valueNumeric = null;
+                    let valueBoolean = null;
+                    let valueText = null;
+
+                    if (val !== undefined && val !== null && val !== "") {
+                        if (type === "NUMBER" || type === "DECIMAL" || type === "PERCENTAGE") {
+                            valueNumeric = Number(val);
+                        } else if (type === "BOOLEAN") {
+                            valueBoolean = typeof val === "boolean" ? val : val === "true";
+                        } else {
+                            valueText = String(val);
+                        }
+                    }
+
+                    return {
+                        fieldId,
+                        valueText,
+                        valueNumeric,
+                        valueBoolean,
+                    };
+                }).filter(v => v.valueText !== null || v.valueNumeric !== null || v.valueBoolean !== null);
+
+                // Update within a transaction: delete old values, create new values, update status to SUBMITTED
+                await prisma.$transaction(async (tx) => {
+                    await tx.submissionValue.deleteMany({
+                        where: { submissionId: id }
+                    });
+
                     await tx.submission.update({
                         where: { id },
                         data: {
-                            data: data,
-                            status: "PENDING", // Reset status to PENDING so Admin can approve
+                            status: "SUBMITTED",
+                            values: {
+                                create: valuesToCreate
+                            }
                         }
                     });
-
-                    // Delete flattened responses since submission is being modified
-                    await tx.formResponse.deleteMany({
-                        where: { submissionId: id }
-                    });
                 });
+
                 return NextResponse.json({ success: true });
             }
         }

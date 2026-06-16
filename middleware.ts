@@ -11,12 +11,13 @@ export default withAuth(
         }
 
         if (path.startsWith("/dashboard") && token?.role !== "REPRESENTATIVE") {
-            // Admins might want to see the dashboard too, but for now let's keep them separate or allow admin everywhere?
-            // Let's restrict dashboard to reps for now, or maybe admin can see it too?
-            // Requirement says: Admin dispatches, Rep fills. Rep has dashboard.
+            // Allow admins to access profile page
+            if (token?.role === "ADMIN" && path === "/dashboard/profile") {
+                return NextResponse.next();
+            }
+            // For other dashboard routes, redirect admins to admin dashboard
             if (token?.role === "ADMIN") {
-                // Allow admin to access everything or redirect to admin dashboard?
-                // Redirect Admin to /admin if they try to hit /dashboard/assigned
+                return NextResponse.redirect(new URL("/admin", req.url));
             }
         }
     },

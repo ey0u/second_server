@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Plus } from "lucide-react";
+import { Plus, Edit, Lock, Trash2, Edit2, View, Eye } from "lucide-react";
 import Link from "next/link";
-import { toast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 
 interface Form {
     id: string;
@@ -19,6 +19,7 @@ interface Form {
 export default function AdminFormsList() {
     const [forms, setForms] = useState<Form[]>([]);
     const [loading, setLoading] = useState(true);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
 
     useEffect(() => {
         fetch("/api/forms")
@@ -36,6 +37,46 @@ export default function AdminFormsList() {
                 setLoading(false);
             });
     }, []);
+
+    const deleteForm = async (formId: string, formTitle: string) => {
+        if (!confirm(`Are you sure you want to delete "${formTitle}"?\n\nThis action cannot be undone.`)) {
+            return;
+        }
+
+        setDeletingId(formId);
+        try {
+            const res = await fetch(`/api/forms/${formId}`, {
+                method: "DELETE",
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                if (res.status === 403) {
+                    toast.error("Cannot delete form", {
+                        description: `This form has ${data.submissionCount} submission${data.submissionCount > 1 ? 's' : ''} and cannot be deleted.`,
+                    });
+                } else {
+                    throw new Error(data.error || "Failed to delete");
+                }
+                return;
+            }
+
+            toast.success("Form deleted", {
+                description: "The form has been permanently deleted.",
+            });
+
+            // Remove from list
+            setForms(forms.filter(f => f.id !== formId));
+        } catch (error) {
+            console.error(error);
+            toast.error("Error", {
+                description: "Failed to delete form. Please try again.",
+            });
+        } finally {
+            setDeletingId(null);
+        }
+    };
 
     return (
         <div className="space-y-6">
@@ -66,7 +107,7 @@ export default function AdminFormsList() {
                             <CardHeader className="pb-1">
                                 <CardTitle className="text-lg">{form.title}</CardTitle>
                                 <CardDescription className="line-clamp-2">{form.description}</CardDescription>
-                                <CardDescription className="line-clamp-2"> 
+                                <CardDescription className="line-clamp-2">
                                     {new Date(form.createdAt).toLocaleDateString('en-US', {
                                         year: 'numeric',
                                         month: 'short',
@@ -79,8 +120,37 @@ export default function AdminFormsList() {
                                     Status: <span className={form.isPublished ? "text-green-600 font-medium" : "text-yellow-600"}>
                                         {form.isPublished ? "Published" : "Draft"}
                                     </span>
+                                    {form._count && form._count.submissions > 0 && (
+                                        <span className="ml-2 text-xs text-orange-600 font-semibold">
+                                            ({form._count.submissions} submission{form._count.submissions > 1 ? 's' : ''})
+                                        </span>
+                                    )}
                                 </div>
                                 <div className="flex justify-end gap-2">
+                                    {(!form._count || form._count.submissions === 0) && (
+                                        <Link href={`/admin/forms/${form.id}/edit`}>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                className="cursor-pointer gap-1"
+                                                title="Edit form"
+                                            >
+                                                <Edit className="h-3 w-3" />
+                                            </Button>
+                                        </Link>)}
+
+                                    {(!form._count || form._count.submissions === 0) && (
+                                        <Button
+                                            variant="destructive"
+                                            size="sm"
+                                            className="cursor-pointer gap-1"
+                                            onClick={() => deleteForm(form.id, form.title)}
+                                            disabled={deletingId === form.id}
+                                            title="Delete"
+                                        >
+                                            {deletingId === form.id ? "Deleting..." : <Trash2 />}
+                                        </Button>
+                                    )}
                                     <Link href={`/admin/forms/${form.id}/submissions`}>
                                         <Button variant="secondary" size="sm" className="cursor-pointer">View Submissions</Button>
                                     </Link>
@@ -89,7 +159,8 @@ export default function AdminFormsList() {
                         </Card>
                     ))}
                 </div>
-            )}
+            )
+            }
         </div >
     );
 }

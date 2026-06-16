@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Bulma from 'bulma';
+import { Toaster } from "sonner";
 import NextPage from 'next-pageshift';
 import "./globals.css";
 import { Providers } from "@/components/providers/SessionProvider";
@@ -40,6 +41,7 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <Providers>{children}</Providers>
+        <Toaster position="top-center" richColors />
       </body>
     </html>
   );

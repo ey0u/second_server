@@ -1,80 +1,174 @@
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
-import { FormRenderer } from "@/components/form-renderer/FormRenderer"; // Read-only mode?
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { SubmissionStatus } from "@prisma/client";
-import { SubmissionReviewActions } from "@/components/admin/SubmissionReviewActions"; // Client component
-import { FormField } from "@/types/form";
+import { Badge } from "@/components/ui/badge";
+import { CheckCircle, Clock, XCircle, AlertCircle, ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { SubmissionReviewActions } from "@/components/admin/SubmissionReviewActions";
 
 export default async function SubmissionReviewPage({ params }: { params: Promise<{ id: string }> }) {
+    const session = await getServerSession(authOptions);
+
+    if (!session || session.user.role !== "ADMIN") {
+        redirect("/login");
+    }
+
     const { id } = await params;
 
     const submission = await prisma.submission.findUnique({
         where: { id },
         include: {
-            form: true,
+            formTemplate: {
+                include: {
+                    sections: {
+                        include: {
+                            fields: {
+                                orderBy: { order: 'asc' },
+                            },
+                        },
+                        orderBy: { order: 'asc' },
+                    },
+                },
+            },
+            periodAssignment: true,
             submittedBy: true,
-            comments: { orderBy: { createdAt: 'desc' }, include: { author: true } }
+            values: {
+                include: {
+                    field: true,
+                },
+            },
+            comments: {
+                orderBy: { createdAt: 'desc' },
+                include: { author: true },
+            },
         },
     });
 
     if (!submission) return notFound();
 
-    const schema = submission.form.schema as unknown as FormField[];
-    const data = submission.data as Record<string, any>;
+    // Convert values to a more usable format
+    const valuesMap = new Map();
+    submission.values.forEach((value: any) => {
+        valuesMap.set(value.fieldId, {
+            valueText: value.valueText,
+            valueNumeric: value.valueNumeric,
+            valueBoolean: value.valueBoolean,
+        });
+    });
+
+    const getStatusIcon = (status: string) => {
+        switch (status) {
+            case "APPROVED":
+                return <CheckCircle className="h-5 w-5 text-green-600" />;
+            case "REJECTED":
+                return <XCircle className="h-5 w-5 text-red-600" />;
+            case "IN_REVIEW":
+                return <Clock className="h-5 w-5 text-blue-600" />;
+            default:
+                return <AlertCircle className="h-5 w-5 text-yellow-600" />;
+        }
+    };
+
+    const getStatusColor = (status: string) => {
+        switch (status) {
+            case "APPROVED":
+                return "bg-green-100 text-green-700 hover:bg-green-100";
+            case "REJECTED":
+                return "bg-red-100 text-red-700 hover:bg-red-100";
+            case "IN_REVIEW":
+                return "bg-blue-100 text-blue-700 hover:bg-blue-100";
+            default:
+                return "bg-yellow-100 text-yellow-700 hover:bg-yellow-100";
+        }
+    };
 
     return (
         <div className="p-8 bg-slate-50 min-h-screen">
-            <div className="max-w-4xl mx-auto space-y-8">
-                <div className="flex justify-between items-start">
-                    <div>
-                        <h1 className="text-2xl font-bold">{submission.form.title} - Submission</h1>
-                        <p className="text-gray-600">Submitted by: {submission.submittedBy.name} ({submission.submittedBy.region})</p>
-                        <div className="mt-2 text-sm">
-                            Status: <span className="font-bold">{submission.status}</span>
-                        </div>
-                    </div>
-                    <div className="space-x-2">
-                        <SubmissionReviewActions submissionId={submission.id} currentStatus={submission.status} />
+            <div className="max-w-4xl mx-auto space-y-6">
+                {/* Header */}
+                <div className="flex items-center gap-4 mb-6">
+                    <Link href="/admin/submissions">
+                        <Button variant="ghost" size="icon">
+                            <ArrowLeft className="h-5 w-5" />
+                        </Button>
+                    </Link>
+                    <div className="flex-1">
+                        <h1 className="text-3xl font-bold text-gray-900">{submission.formTemplate.name}</h1>
+                        <p className="text-gray-600 mt-1">
+                            Period: {submission.periodAssignment.name}
+                        </p>
                     </div>
                 </div>
 
-                {/* Read-Only View of Data */}
-                <div className="space-y-4">
-                    {schema.map((field) => (
-                        <Card key={field.id} className="opacity-90">
-                            <CardHeader className="py-3">
-                                <CardTitle className="text-base font-medium">{field.label}</CardTitle>
+                {/* Submission Info */}
+                <Card>
+                    <CardHeader>
+                        <div className="flex items-start justify-between">
+                            <div>
+                                <CardTitle className="text-xl">Submission Details</CardTitle>
+                                <div className="mt-2 space-y-1 text-sm text-gray-600">
+                                    <p>Submitted by: {submission.submittedBy.name} ({submission.submittedBy.email})</p>
+                                    {submission.submittedBy.region && <p>Region: {submission.submittedBy.region}</p>}
+                                    <p>Submitted: {new Date(submission.createdAt).toLocaleString()}</p>
+                                </div>
+                            </div>
+                            <Badge
+                                className={getStatusColor(submission.status)}
+                            >
+                                <div className="flex items-center gap-1">
+                                    {getStatusIcon(submission.status)}
+                                    {submission.status}
+                                </div>
+                            </Badge>
+                        </div>
+                    </CardHeader>
+                    <CardContent>
+                        <SubmissionReviewActions submissionId={submission.id} currentStatus={submission.status} />
+                    </CardContent>
+                </Card>
+
+                {/* Form Values Display */}
+                <div className="space-y-6">
+                    {submission.formTemplate.sections.map((section: any) => (
+                        <Card key={section.id}>
+                            <CardHeader>
+                                <CardTitle className="text-xl">{section.title}</CardTitle>
+                                {section.description && (
+                                    <p className="text-gray-600 text-sm mt-1">{section.description}</p>
+                                )}
                             </CardHeader>
                             <CardContent>
-                                {field.type === 'grid' ? (
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-sm border">
-                                            <thead className="bg-gray-100">
-                                                <tr>
-                                                    <th className="px-2 py-1 border">#</th>
-                                                    {field.columns?.map(col => <th key={col.id} className="px-2 py-1 border">{col.label}</th>)}
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {((data[field.id] as any[]) || []).map((row: any, i: number) => (
-                                                    <tr key={i}>
-                                                        <td className="px-2 py-1 border">{i + 1}</td>
-                                                        {field.columns?.map(col => (
-                                                            <td key={col.id} className="px-2 py-1 border">{row[col.id]}</td>
-                                                        ))}
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                ) : (
-                                    <div className="p-2 bg-gray-50 rounded border">
-                                        {data[field.id]?.toString() || "N/A"}
-                                    </div>
-                                )}
+                                <div className="space-y-4">
+                                    {section.fields.map((field: any) => {
+                                        const value = valuesMap.get(field.id);
+                                        let displayValue = "-";
+
+                                        if (value) {
+                                            if (value.valueText !== null) displayValue = value.valueText;
+                                            else if (value.valueNumeric !== null) displayValue = value.valueNumeric.toString();
+                                            else if (value.valueBoolean !== null) displayValue = value.valueBoolean ? "Yes" : "No";
+                                        }
+
+                                        return (
+                                            <div key={field.id} className="flex justify-between items-start py-2 border-b border-gray-100 last:border-0">
+                                                <div className="flex-1">
+                                                    <span className="font-medium text-gray-900">
+                                                        {field.label}
+                                                        {field.isRequired && <span className="text-red-500 ml-1">*</span>}
+                                                    </span>
+                                                    <span className="text-xs text-gray-500 ml-2">({field.type})</span>
+                                                </div>
+                                                <div className="text-right font-medium">
+                                                    {displayValue}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
                             </CardContent>
                         </Card>
                     ))}
@@ -86,14 +180,16 @@ export default async function SubmissionReviewPage({ params }: { params: Promise
                         <CardTitle>History & Feedback</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        {submission.comments.length === 0 && <p className="text-gray-400 italic">No comments yet.</p>}
-                        {submission.comments.map((comment) => (
-                            <div key={comment.id} className="border-b pb-2">
-                                <div className="text-xs text-gray-500 flex justify-between">
-                                    <span className="font-semibold">{comment.author.name}</span>
+                        {submission.comments.length === 0 && (
+                            <p className="text-gray-400 italic">No comments yet.</p>
+                        )}
+                        {submission.comments.map((comment: any) => (
+                            <div key={comment.id} className="border-b border-gray-100 pb-3 last:border-0 last:pb-0">
+                                <div className="flex justify-between text-xs text-gray-500 mb-1">
+                                    <span className="font-medium">{comment.author.name}</span>
                                     <span>{new Date(comment.createdAt).toLocaleString()}</span>
                                 </div>
-                                <p className="mt-1">{comment.message}</p>
+                                <p className="text-gray-700">{comment.message}</p>
                             </div>
                         ))}
                     </CardContent>

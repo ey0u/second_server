@@ -39,19 +39,19 @@ export function SubmissionReviewActions({ submissionId, currentStatus }: { submi
             <Button
                 className="bg-green-600 hover:bg-green-700"
                 onClick={() => updateStatus("APPROVED")}
-                disabled={loading || currentStatus === "REQUEST_CHANGES"}
-                title={currentStatus === "REQUEST_CHANGES" ? "Waiting for updates from Representative" : "Approve Submission"}
+                disabled={loading || currentStatus === "REJECTED"}
+                title={currentStatus === "REJECTED" ? "Waiting for updates from Representative" : "Approve Submission"}
             >
                 Approve
             </Button>
 
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogTrigger asChild>
-                    <Button variant="destructive">Request Changes</Button>
+                    <Button variant="destructive">Reject</Button>
                 </DialogTrigger>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Request Changes / Reject</DialogTitle>
+                        <DialogTitle>Reject Submission</DialogTitle>
                     </DialogHeader>
                     <div className="py-4">
                         <Textarea
@@ -64,7 +64,7 @@ export function SubmissionReviewActions({ submissionId, currentStatus }: { submi
                         <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
                         <Button
                             variant="destructive"
-                            onClick={() => updateStatus("REQUEST_CHANGES", comment)}
+                            onClick={() => updateStatus("REJECTED", comment)}
                             disabled={!comment || loading}
                         >
                             Send Feedback

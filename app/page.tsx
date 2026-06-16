@@ -72,10 +72,10 @@ export default function Home() {
           className="mx-auto max-w-7xl"
         >
           <motion.div variants={fadeInUp} className="text-center">
-            <Badge className="mb-4 animate-pulse bg-gradient-to-r from-primary to-secondary">
+            {/* <Badge className="mb-4 animate-pulse bg-gradient-to-r from-primary to-secondary">
               <Sparkles className="mr-2 h-3 w-3" />
               Now with AI Integration
-            </Badge>
+            </Badge> */}
 
             <h1 className="text-4xl font-bold tracking-tight sm:text-6xl md:text-7xl lg:text-8xl bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary">
               Transform Your

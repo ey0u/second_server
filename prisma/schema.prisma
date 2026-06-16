@@ -7,64 +7,186 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+
+
 enum Role {
   ADMIN
   REPRESENTATIVE
 }
 
-enum SubmissionStatus {
-  PENDING
-  APPROVED
-  REJECTED
-  REQUEST_CHANGES
+model Region {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  users     User[]   @relation("UserRegion")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  password     String
+  name         String?
+  role         Role     @default(REPRESENTATIVE)
+  region       String?
+  regionModel  Region?  @relation("UserRegion", fields: [region], references: [name])
+  tokenVersion Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  submissions  Submission[]
+  comments     Comment[]
+  approvals    Approval[]
+  sessions     UserSession[]
+}
+
+model UserSession {
   id        String   @id @default(cuid())
-  email     String   @unique
-  password  String
-  name      String?
-  role      Role     @default(REPRESENTATIVE)
-  region    String?  // Only for representatives
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([token])
+}
+
+
+model FormTemplate {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+
+  sections    Section[]
+  periods     PeriodAssignment[]
+
+  submissions Submission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Section {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+
+  order       Int
+
+  parentId    String?
+  parent      Section?  @relation("SectionTree", fields: [parentId], references: [id])
+  children    Section[] @relation("SectionTree")
+
+  formTemplateId String
+  formTemplate   FormTemplate @relation(fields: [formTemplateId], references: [id])
+
+  fields      FieldDefinition[]
+
+  isCalculated Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PeriodAssignment {
+  id             String @id @default(uuid())
+  name           String
+  startDate      DateTime
+  endDate        DateTime
+  isActive       Boolean @default(true)
+
+  formTemplateId String
+  formTemplate   FormTemplate @relation(fields: [formTemplateId], references: [id])
+
+  submissions Submission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime? @updatedAt
+}
+
+model FieldDefinition {
+  id          String @id @default(uuid())
+
+  label       String
+  key         String
+  type        FieldType
+
+  isRequired  Boolean @default(false)
+
+  sectionId   String
+  section     Section @relation(fields: [sectionId], references: [id])
+
+  order       Int
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  formsCreated Form[]
-  submissions  Submission[]
-  comments     Comment[]
+  values SubmissionValue[]
 }
 
-model Form {
-  id          String   @id @default(cuid())
-  title       String
-  description String?
-  schema      Json     // Stores the form fields structure (including tables/grids)
-  isPublished Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
-  createdBy   User     @relation(fields: [createdById], references: [id])
-  createdById String
+enum FieldType {
+  NUMBER
+  DECIMAL
+  PERCENTAGE
+  TEXT
+  BOOLEAN
+}
 
-  submissions Submission[]
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  APPROVED
+  REJECTED
 }
 
 model Submission {
-  id            String           @id @default(cuid())
-  data          Json             // Stores the answers
-  status        SubmissionStatus @default(PENDING)
-  submittedAt   DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  id String @id @default(uuid())
 
-  form          Form   @relation(fields: [formId], references: [id])
-  formId        String
+  formTemplateId String
+  formTemplate   FormTemplate @relation(fields: [formTemplateId], references: [id])
 
-  submittedBy   User   @relation(fields: [submittedById], references: [id])
   submittedById String
+  submittedBy   User @relation(fields: [submittedById], references: [id])
 
-  comments      Comment[]
-  responses     FormResponse[] // Flattened responses for BI
+  periodAssignmentId String
+  periodAssignment   PeriodAssignment @relation(fields: [periodAssignmentId], references: [id])
+
+  status SubmissionStatus @default(DRAFT)
+
+  values SubmissionValue[]
+  approvals Approval[]
+  comments Comment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([submittedById, periodAssignmentId])
 }
+
+model SubmissionValue {
+  id String @id @default(uuid())
+
+  submissionId String
+  submission   Submission @relation(fields: [submissionId], references: [id])
+
+  fieldId String
+  field   FieldDefinition @relation(fields: [fieldId], references: [id])
+
+  valueText     String?
+  valueNumeric  Decimal?
+  valueBoolean   Boolean?
+
+  createdAt DateTime @default(now())
+
+  @@index([submissionId])
+  @@index([fieldId])
+}
+
 
 model Comment {
   id           String   @id @default(cuid())
@@ -78,43 +200,32 @@ model Comment {
   authorId     String
 }
 
-// Relational storage for approved responses - optimized for BI/aggregations
-model FormResponse {
-  id            String   @id @default(cuid())
-  
-  // References
-  submissionId  String
-  submission    Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
-  
-  formId        String
-  userId        String
-  region        String?  // Denormalized for faster queries
-  
-  // Field information
-  fieldId       String   // The question ID from form schema
-  fieldLabel    String   // Question text (denormalized)
-  fieldType     String   // text, number, date, select, grid
-  
-  // Values (store in appropriate column based on type)
-  textValue     String?
-  numericValue  Float?
-  dateValue     DateTime?
-  
-  // For grid/table data
-  rowIndex      Int?     // Which row in the grid
-  columnId      String?  // Which column in the grid
-  columnLabel   String?  // Column name (denormalized)
-  
-  // Metadata
-  submittedAt   DateTime
-  approvedAt    DateTime @default(now())
-  
-  // Indexes for fast aggregations
-  @@index([formId])
-  @@index([userId])
-  @@index([fieldId])
-  @@index([region])
-  @@index([submittedAt])
-  @@index([formId, fieldId]) // Composite for form-specific queries
-  @@index([formId, userId])  // User responses per form
+model Approval {
+  id String @id @default(uuid())
+
+  submissionId String
+  submission   Submission @relation(fields: [submissionId], references: [id])
+
+  level ApprovalLevel
+  status ApprovalStatus @default(PENDING)
+
+  comments String?
+
+  approvedById String?
+  approvedBy   User?   @relation(fields: [approvedById], references: [id])
+  approvedAt   DateTime?
+
+  createdAt DateTime @default(now())
+}
+
+enum ApprovalLevel {
+  BRANCH
+  REGIONAL
+  HQ
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
